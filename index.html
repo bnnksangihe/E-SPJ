@@ -157,11 +157,11 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
   <input id="u_pilih" type="search" placeholder="Ketik uraian, akun, atau kode. Mis. konsumsi 521211" autocomplete="off">
   <div id="u_hasil" style="max-height:320px;overflow-y:auto"></div>
   <div style="overflow-x:auto;margin:12px 0"><table id="u_tbl"></table></div>
-  <div class="two"><div><label for="u_up">Jumlah UP yang tersedia (Rp)</label><input id="u_up" type="number" min="0" value="0"></div><div><label for="u_tgl">Tanggal surat</label><input id="u_tgl" type="date"></div></div>
+  <div class="two"><div><label for="u_up">Jumlah UP yang tersedia (Rp, total sisa pagu)</label><input id="u_up" readonly value="0"></div><div><label for="u_tgl">Tanggal surat</label><input id="u_tgl" type="date"></div></div>
   <div class="two"><div><label for="u_kpa">Nama Kuasa Pengguna Anggaran</label><input id="u_kpa"></div><div><label for="u_nip">NIP KPA</label><input id="u_nip"></div></div>
   <div class="row"><button type="button" class="btn" id="u_simpan">Simpan data KPA</button></div>
   <p id="u_total"></p>
-  <div class="row"><button type="button" class="btn" id="u_unduh">Unduh Excel TUP</button></div>
+  <div class="row"><button type="button" class="btn" id="u_unduh">Unduh Excel TUP</button><button type="button" class="btn" id="u_cetak">Cetak langsung</button></div>
 </div></section>
 <section id="t-riwayat" class="tab"><div class="card">
   <div class="row" style="margin:0 0 12px"><input id="fq" placeholder="Cari penerima, uraian, atau kode" style="max-width:340px">
@@ -926,8 +926,8 @@ const uKode=r=>[r.ro,r.komp,r.sub,r.akun].join('.');
 function uCari(){const w=$('#u_pilih').value.toLowerCase().split(/\s+/).filter(Boolean);
   const L=RKA.filter(r=>!r.hapus&&w.every(x=>(uKode(r)+' '+r.uraian+' '+r.subNama+' '+r.akunNama+' '+r.roNama).toLowerCase().includes(x)));
   $('#u_hasil').innerHTML=!w.length?'':L.length?L.slice(0,30).map(r=>`<button type="button" data-r="${r.rid}" style="display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px;cursor:pointer"><b>${esc(r.subNama)}</b> — ${esc(r.akunNama)}<br><small>${esc(uKode(r))}</small><br>${esc(r.uraian)} Rp ${rp(r.jumlah)}</button>`).join('')+(L.length>30?'<small>Masih ada hasil lain. Ketik lebih lengkap.</small>':''):'<small>Tidak ditemukan di RKA.</small>'}
-function uTotal(){const k=TUP.reduce((a,o)=>a+o.butuh,0),up=+$('#u_up').value||0;
-  $('#u_total').innerHTML=`Kebutuhan dana <b>Rp ${rp(k)}</b>, TUP yang diminta <b>Rp ${rp(Math.max(0,k-up))}</b>`}
+const uSisa=()=>TUP.reduce((a,o)=>a+o.pagu-o.real,0),uButuh=()=>TUP.reduce((a,o)=>a+o.butuh,0);
+function uTotal(){$('#u_up').value=rp(uSisa());$('#u_total').innerHTML=`Kebutuhan dana dan TUP yang diminta <b>Rp ${rp(uButuh())}</b>`}
 function uGambar(){$('#u_tbl').innerHTML=TUP.length?'<tr><th>Kode</th><th>Uraian</th><th>Pagu DIPA</th><th>Realisasi</th><th>Sisa</th><th>Kebutuhan dana</th><th></th></tr>'+TUP.map((o,i)=>`<tr data-i="${i}"><td>${esc(o.kode)}</td><td><textarea data-f="uraian" rows="2" style="min-width:200px">${esc(o.uraian)}</textarea></td><td>${rp(o.pagu)}</td><td><input data-f="real" type="number" value="${o.real}" style="width:120px"></td><td class="u_sisa">${rp(o.pagu-o.real)}</td><td><input data-f="butuh" type="number" value="${o.butuh||''}" style="width:120px"></td><td><button type="button" class="btn" data-x="${i}">Hapus</button></td></tr>`).join(''):'';uTotal()}
 $('#u_pilih').oninput=uCari;
 $('#u_hasil').onclick=e=>{const btn=e.target.closest('button');if(!btn)return;const r=RKA[+btn.dataset.r],pagu=efek(r.rid);
@@ -935,7 +935,6 @@ $('#u_hasil').onclick=e=>{const btn=e.target.closest('button');if(!btn)return;co
 $('#u_tbl').oninput=e=>{const f=e.target.dataset.f;if(!f)return;const tr=e.target.closest('tr'),o=TUP[+tr.dataset.i];
   o[f]=f=='uraian'?e.target.value:+e.target.value||0;tr.querySelector('.u_sisa').textContent=rp(o.pagu-o.real);uTotal()};
 $('#u_tbl').onclick=e=>{const i=e.target.dataset.x;if(i!=null){TUP.splice(+i,1);uGambar()}};
-$('#u_up').oninput=uTotal;
 /* data KPA tersimpan di pengaturan bersama (Drive), diisi sekali oleh admin */
 function uKpa(){$('#u_kpa').value=ST.kpa||'';$('#u_nip').value=ST.kpan||''}
 $('#u_simpan').onclick=async()=>{if(cfg.api&&!adminKey)return toast('Hanya admin yang bisa menyimpan data KPA. Buka dulu Akses admin di tab Pengaturan');
@@ -956,14 +955,32 @@ function uBuat(){const t=$('#u_tgl').value,d=t?new Date(t+'T00:00'):new Date(),b
   let n=6;for(const o of TUP){baris(n,[o.kode,o.uraian,o.pagu,o.real,{formula:`C${n}-D${n}`,result:o.pagu-o.real},o.butuh]);ws.getRow(n).height=95;n++}
   const akhir=n-1,jml=k=>TUP.reduce((a,o)=>a+(k=='sisa'?o.pagu-o.real:o[k]),0),S=(h,k)=>({formula:`SUM(${h}6:${h}${akhir})`,result:jml(k)});
   baris(n,['','Jumlah Total',S('C','pagu'),S('D','real'),S('E','sisa'),S('F','butuh')]);
-  const up=+$('#u_up').value||0,b=jml('butuh');
+  const up=jml('sisa'),b=jml('butuh');
   baris(n+1,['','Jumlah Kebutuhan Dana','','','',{formula:'F'+n,result:b}]);
-  baris(n+2,['','Jumlah UP yang tersedia','','','',up]);
-  baris(n+3,['','Jumlah TUP yang diminta','','','',{formula:`MAX(0,F${n+1}-F${n+2})`,result:Math.max(0,b-up)}],{tebal:true});
+  baris(n+2,['','Jumlah UP yang tersedia','','','',{formula:'E'+n,result:up}]);
+  baris(n+3,['','Jumlah TUP yang diminta','','','',{formula:'F'+(n+1),result:b}],{tebal:true});
   const ttd=(r,v,font={})=>{ws.mergeCells(r,5,r,6);const c=ws.getCell(r,5);c.value=v;c.font={name:'Calibri',size:11,...font};c.alignment={horizontal:'center'}};
   ttd(n+5,`Tahuna, ${t?d.getDate()+' ':'         '}${bln} ${d.getFullYear()}`);ttd(n+7,'Kuasa Pengguna Anggaran');
   ttd(n+11,$('#u_kpa').value,{bold:true,underline:true});ttd(n+12,'NIP. '+$('#u_nip').value);
   return{wb,nama:`Permohonan_TUP_${bln}_${d.getFullYear()}.xlsx`}}
+$('#u_cetak').onclick=()=>{if(!TUP.length)return toast('Tambahkan belanja dari RKA lebih dulu');
+  const t=$('#u_tgl').value,d=t?new Date(t+'T00:00'):new Date();
+  const tr=(c,st='')=>'<tr>'+c.map((v,i)=>`<td style="border:1px solid #000;padding:6px;${i>1?'text-align:right;':''}${st}">${v}</td>`).join('')+'</tr>';
+  const jml=k=>rp(TUP.reduce((a,o)=>a+o[k],0));
+  $('#pa').innerHTML=`<div style="padding:15mm 12mm;font:11pt Calibri,Arial,sans-serif;color:#000;background:#fff">
+<h3 style="text-align:center;font-size:14pt">DAFTAR RINCIAN RENCANA PENGGUNAAN DANA TUP</h3>
+<table style="width:100%;border-collapse:collapse">
+<tr>${['Kode','Uraian','Pagu DIPA','Realisasi','Sisa','Kebutuhan Dana'].map(v=>`<th style="border:1px solid #000;padding:6px;text-align:center;color:#000;background:#fff;font-size:11pt">${v}</th>`).join('')}</tr>
+${tr([1,2,3,4,5,6],'text-align:center')}
+<tr><td colspan="6" style="border:1px solid #000;padding:6px">BNN Kab. Kepl. Sangihe (${esc(ST.satker)})</td></tr>
+${TUP.map(o=>tr([esc(o.kode),esc(o.uraian),rp(o.pagu),rp(o.real),rp(o.pagu-o.real),rp(o.butuh)])).join('')}
+${tr(['','Jumlah Total',jml('pagu'),jml('real'),rp(uSisa()),rp(uButuh())])}
+${tr(['','Jumlah Kebutuhan Dana','','','',rp(uButuh())])}
+${tr(['','Jumlah UP yang tersedia','','','',rp(uSisa())])}
+${tr(['','Jumlah TUP yang diminta','','','',rp(uButuh())],'font-weight:bold')}
+</table>
+<div style="margin:24px 0 0 60%;text-align:center;break-inside:avoid">Tahuna, ${t?d.getDate():'&emsp;&emsp;&emsp;'} ${BLN[d.getMonth()]} ${d.getFullYear()}<br>Kuasa Pengguna Anggaran<div style="height:70px"></div><b><u>${esc($('#u_kpa').value)}</u></b><br>NIP. ${esc($('#u_nip').value)}</div></div>`;
+  setTimeout(()=>print(),60)};
 $('#u_unduh').onclick=async()=>{if(!TUP.length)return toast('Tambahkan belanja dari RKA lebih dulu');
   if(!window.ExcelJS)return toast('Pustaka Excel belum termuat. Muat ulang halaman');
   try{const{wb,nama}=uBuat(),a=document.createElement('a');
