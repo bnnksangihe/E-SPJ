@@ -85,7 +85,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
 <header>
   <div class="brand"><span class="logo" role="img" aria-label="Logo BNN"></span><h1>e-SPJ BNNK Kepulauan Sangihe<small>SPBY dan Kuitansi dari RKA TA <select id="hdta" aria-label="Tahun anggaran" style="width:auto;display:inline-block;margin:0 0 0 2px;padding:1px 6px;font:inherit;font-weight:800;color:#0B2447;background:#FFD900;border:0;border-radius:6px"></select></small></h1></div>
   <span class="pill"><i id="dot"></i><span id="stat">Mode lokal</span></span>
-  <nav><button data-t="buat" class="on">Buat SPJ</button><button data-t="honor">Honor (Nominatif)</button><button data-t="riwayat">Riwayat</button><button data-t="atur">Pengaturan</button></nav>
+  <nav><button data-t="buat" class="on">Buat SPJ</button><button data-t="honor">Honor (Nominatif)</button><button data-t="tup">TUP</button><button data-t="riwayat">Riwayat</button><button data-t="atur">Pengaturan</button></nav>
   <button type="button" class="keluar" id="keluar" title="Keluar dan hapus koneksi serta data di perangkat ini">Keluar</button>
 </header>
 <main>
@@ -151,6 +151,16 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
     <div class="row"><button class="btn" id="hsvp">Simpan dan unduh Excel (SPBY + Kuitansi + Daftar Nominatif)</button><button class="btn sec" id="hsv">Simpan saja</button></div>
   </div>
 </section>
+<section id="t-tup" class="tab"><div class="card">
+  <h2>Permohonan TUP</h2>
+  <label for="u_pilih">Tambahkan belanja dari RKA</label>
+  <select id="u_pilih"></select>
+  <div style="overflow-x:auto;margin:12px 0"><table id="u_tbl"></table></div>
+  <div class="two"><div><label for="u_up">Jumlah UP yang tersedia (Rp)</label><input id="u_up" type="number" min="0" value="0"></div><div><label for="u_tgl">Tanggal surat</label><input id="u_tgl" type="date"></div></div>
+  <div class="two"><div><label for="u_kpa">Nama Kuasa Pengguna Anggaran</label><input id="u_kpa"></div><div><label for="u_nip">NIP KPA</label><input id="u_nip"></div></div>
+  <p id="u_total"></p>
+  <div class="row"><button type="button" class="btn" id="u_unduh">Unduh Excel TUP</button></div>
+</div></section>
 <section id="t-riwayat" class="tab"><div class="card">
   <div class="row" style="margin:0 0 12px"><input id="fq" placeholder="Cari penerima, uraian, atau kode" style="max-width:340px">
   <button class="btn" id="pr">Unduh Excel (terpilih)</button><button class="btn sec" id="pr2">Cetak langsung</button><button class="btn sec" id="rf">Muat ulang</button><button class="btn sec" id="tsp">Tandai sudah SP2D</button><button class="btn sec" id="bsp">Batal tanda SP2D</button><button class="btn bad" id="dl">Hapus terpilih</button></div>
@@ -906,6 +916,50 @@ gate(!cfg.api);
 kunciAtur();
 drawCas();load();hList();hDraw();spanInfo();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+<script>
+/* ---------- permohonan TUP (format: Daftar Rincian Rencana Penggunaan Dana TUP) ---------- */
+let TUP=[];
+const uKode=r=>[r.ro,r.komp,r.sub,r.akun].join('.');
+function uIsi(){$('#u_pilih').innerHTML='<option value="">Pilih detail belanja…</option>'+RKA.filter(r=>!r.hapus).map(r=>`<option value="${r.rid}">${esc(uKode(r)+' – '+r.uraian)}</option>`).join('')}
+function uTotal(){const k=TUP.reduce((a,o)=>a+o.butuh,0),up=+$('#u_up').value||0;
+  $('#u_total').innerHTML=`Kebutuhan dana <b>Rp ${rp(k)}</b>, TUP yang diminta <b>Rp ${rp(Math.max(0,k-up))}</b>`}
+function uGambar(){$('#u_tbl').innerHTML=TUP.length?'<tr><th>Kode</th><th>Uraian</th><th>Pagu DIPA</th><th>Realisasi</th><th>Sisa</th><th>Kebutuhan dana</th><th></th></tr>'+TUP.map((o,i)=>`<tr data-i="${i}"><td>${esc(o.kode)}</td><td><textarea data-f="uraian" rows="2" style="min-width:200px">${esc(o.uraian)}</textarea></td><td>${rp(o.pagu)}</td><td><input data-f="real" type="number" value="${o.real}" style="width:120px"></td><td class="u_sisa">${rp(o.pagu-o.real)}</td><td><input data-f="butuh" type="number" value="${o.butuh||''}" style="width:120px"></td><td><button type="button" class="btn" data-x="${i}">Hapus</button></td></tr>`).join(''):'';uTotal()}
+$('#u_pilih').onchange=e=>{if(e.target.value==='')return;const r=RKA[+e.target.value],pagu=efek(r.rid);
+  TUP.push({kode:uKode(r),uraian:r.subNama+' Untuk '+r.akunNama,pagu,real:pagu-sisaOf(r.rid),butuh:0});e.target.value='';uGambar()};
+$('#u_tbl').oninput=e=>{const f=e.target.dataset.f;if(!f)return;const tr=e.target.closest('tr'),o=TUP[+tr.dataset.i];
+  o[f]=f=='uraian'?e.target.value:+e.target.value||0;tr.querySelector('.u_sisa').textContent=rp(o.pagu-o.real);uTotal()};
+$('#u_tbl').onclick=e=>{const i=e.target.dataset.x;if(i!=null){TUP.splice(+i,1);uGambar()}};
+$('#u_up').oninput=uTotal;
+try{const k=JSON.parse(localStorage.espj_kpa||'{}');$('#u_kpa').value=k.n||'';$('#u_nip').value=k.nip||''}catch(e){}
+$('nav button[data-t=tup]').addEventListener('click',()=>{uIsi();uGambar()});
+function uBuat(){const t=$('#u_tgl').value,d=t?new Date(t+'T00:00'):new Date(),bln=BLN[d.getMonth()];
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(bln,{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.7,right:.5,top:.75,bottom:.75,header:.3,footer:.3}}});
+  ws.columns=[29.4,25.3,14.3,13.6,14.6,14.9].map(width=>({width}));
+  const uang='_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_);_(@_)',tipis={style:'thin'};
+  const baris=(n,v,o={})=>v.forEach((x,i)=>{const c=ws.getCell(n,i+1);c.value=x;c.font={name:'Calibri',size:12,bold:!!o.tebal};
+    c.border={top:tipis,left:tipis,bottom:tipis,right:tipis};c.alignment={vertical:'middle',wrapText:true,horizontal:o.tengah?'center':undefined};if(i>1&&!o.tengah)c.numFmt=uang});
+  ws.mergeCells('A1:F1');const j=ws.getCell('A1');j.value='DAFTAR RINCIAN RENCANA PENGGUNAAN DANA TUP';j.font={name:'Calibri',size:14,bold:true};j.alignment={horizontal:'center'};
+  baris(3,['Kode','Uraian','Pagu DIPA','Realisasi','Sisa','Kebutuhan Dana'],{tebal:true,tengah:true});ws.getRow(3).height=38;
+  baris(4,[1,2,3,4,5,6],{tengah:true});
+  baris(5,[`BNN Kab. Kepl. Sangihe (${ST.satker})`,'','','','','']);ws.mergeCells('A5:B5');
+  let n=6;for(const o of TUP){baris(n,[o.kode,o.uraian,o.pagu,o.real,{formula:`C${n}-D${n}`,result:o.pagu-o.real},o.butuh]);ws.getRow(n).height=95;n++}
+  const akhir=n-1,jml=k=>TUP.reduce((a,o)=>a+(k=='sisa'?o.pagu-o.real:o[k]),0),S=(h,k)=>({formula:`SUM(${h}6:${h}${akhir})`,result:jml(k)});
+  baris(n,['','Jumlah Total',S('C','pagu'),S('D','real'),S('E','sisa'),S('F','butuh')]);
+  const up=+$('#u_up').value||0,b=jml('butuh');
+  baris(n+1,['','Jumlah Kebutuhan Dana','','','',{formula:'F'+n,result:b}]);
+  baris(n+2,['','Jumlah UP yang tersedia','','','',up]);
+  baris(n+3,['','Jumlah TUP yang diminta','','','',{formula:`MAX(0,F${n+1}-F${n+2})`,result:Math.max(0,b-up)}],{tebal:true});
+  const ttd=(r,v,font={})=>{ws.mergeCells(r,5,r,6);const c=ws.getCell(r,5);c.value=v;c.font={name:'Calibri',size:11,...font};c.alignment={horizontal:'center'}};
+  ttd(n+5,`Tahuna, ${t?d.getDate()+' ':'         '}${bln} ${d.getFullYear()}`);ttd(n+7,'Kuasa Pengguna Anggaran');
+  ttd(n+11,$('#u_kpa').value,{bold:true,underline:true});ttd(n+12,'NIP. '+$('#u_nip').value);
+  return{wb,nama:`Permohonan_TUP_${bln}_${d.getFullYear()}.xlsx`}}
+$('#u_unduh').onclick=async()=>{if(!TUP.length)return toast('Tambahkan belanja dari RKA lebih dulu');
+  if(!window.ExcelJS)return toast('Pustaka Excel belum termuat. Muat ulang halaman');
+  localStorage.espj_kpa=JSON.stringify({n:$('#u_kpa').value,nip:$('#u_nip').value});
+  try{const{wb,nama}=uBuat(),a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));a.download=nama;document.body.appendChild(a);a.click();
+    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('File Excel diunduh: '+nama)}catch(e){toast('Gagal membuat Excel: '+e.message)}};
 </script>
 </body>
 </html>
