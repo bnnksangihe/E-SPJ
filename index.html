@@ -319,7 +319,7 @@ function pick(keepForm){
   const clean=cur.uraian.replace(/\s*[\[(][^\])]*\b(x|KL|PKT|ORG|KWS|HR)\b[^\])]*[\])]/gi,'').replace(/\s+/g,' ').trim();
   const kg=/^TANPA/i.test(cur.subNama)||!cur.subNama?cur.kompNama:cur.subNama;
   $('#uraian').value=`${jb(cur.akun)} ${clean} Kegiatan ${kg} di Kabupaten Kepulauan Sangihe${dr(cur)}`;
-  $('#nilai').value=Math.max(sisa,0);tbShow()}
+  $('#nilai').value=Math.max(sisaOf(cur.rid,editId),0);tbShow()}
 const tbShow=()=>$('#tbl').textContent=$('#nilai').value?'Terbilang: '+tb(+$('#nilai').value):'';
 function setSel(r){sel={};LV.forEach(([k,,vf])=>sel[k]=vf(r));pick()}
 $('#cas').addEventListener('change',e=>{const k=e.target.id.slice(2),i=LV.findIndex(l=>l[0]==k);sel[k]=e.target.value;LV.slice(i+1).forEach(l=>sel[l[0]]='');pick()});
@@ -344,7 +344,10 @@ function drawList(){const q=($('#fq').value||'').toLowerCase(),L=LIST.filter(x=>
   `<tr><td colspan="3"><b>Jumlah</b></td><td class="n"><b>Rp ${rp(L.reduce((a,x)=>a+x.nilai,0))}</b></td><td></td></tr></table>`:'<div class="empty">Belum ada SPJ. Buat yang pertama di tab Buat SPJ.</div>'}
 $('#fq').oninput=drawList;
 $('#lst').addEventListener('click',e=>{if(e.target.id=='all')$$('.ck').forEach(c=>c.checked=e.target.checked);
-  const b=e.target.closest('[data-e]');if(!b)return;const x=LIST.find(i=>i.id==b.dataset.e);if(x.tipe=='honor')return hLoad(x);editId=x.id;setSel(RKA[x.rid]);pick(true);
+  const b=e.target.closest('[data-e]');if(!b)return;const x=LIST.find(i=>i.id==b.dataset.e);if(x.tipe=='honor'){if(!RKA.some(r=>mak(r)==x.mak)&&!RKA[x.rid])return toast('Detil RKA untuk SPJ ini tidak ditemukan. Minta admin mengunggah RKA di Pengaturan, lalu coba lagi');return hLoad(x)}
+  let r=RKA[x.rid];if(!r||mak(r)!=x.mak){const c=RKA.filter(q=>mak(q)==x.mak);r=c.length==1?c[0]:(r&&c.length?null:r)}
+  if(!r)return toast(RKA.length?'Detil RKA untuk SPJ ini tidak ditemukan (RKA sudah berubah). Hubungi admin':'RKA belum dimuat. Minta admin mengunggah RKA di Pengaturan, lalu coba lagi');
+  editId=x.id;setSel(r);pick(true);
   setPj('#pjs',x);$('#penerima').value=x.penerima;$('#nilai').value=x.nilai;$('#tgl').value=x.tgl||'';$('#uraian').value=x.uraian;$('#bukti').value=x.bukti;tbShow();tab('buat')});
 const chosen=()=>$$('.ck:checked').map(c=>c.value);
 $('#pr').onclick=()=>chosen().length?unduh(chosen()):toast('Centang SPJ yang akan diunduh');
