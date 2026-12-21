@@ -154,10 +154,12 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
 <section id="t-tup" class="tab"><div class="card">
   <h2>Permohonan TUP</h2>
   <label for="u_pilih">Tambahkan belanja dari RKA</label>
-  <select id="u_pilih"></select>
+  <input id="u_pilih" type="search" placeholder="Ketik uraian, akun, atau kode. Mis. konsumsi 521211" autocomplete="off">
+  <div id="u_hasil" style="max-height:320px;overflow-y:auto"></div>
   <div style="overflow-x:auto;margin:12px 0"><table id="u_tbl"></table></div>
   <div class="two"><div><label for="u_up">Jumlah UP yang tersedia (Rp)</label><input id="u_up" type="number" min="0" value="0"></div><div><label for="u_tgl">Tanggal surat</label><input id="u_tgl" type="date"></div></div>
   <div class="two"><div><label for="u_kpa">Nama Kuasa Pengguna Anggaran</label><input id="u_kpa"></div><div><label for="u_nip">NIP KPA</label><input id="u_nip"></div></div>
+  <div class="row"><button type="button" class="btn" id="u_simpan">Simpan data KPA</button></div>
   <p id="u_total"></p>
   <div class="row"><button type="button" class="btn" id="u_unduh">Unduh Excel TUP</button></div>
 </div></section>
@@ -921,18 +923,26 @@ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.
 /* ---------- permohonan TUP (format: Daftar Rincian Rencana Penggunaan Dana TUP) ---------- */
 let TUP=[];
 const uKode=r=>[r.ro,r.komp,r.sub,r.akun].join('.');
-function uIsi(){$('#u_pilih').innerHTML='<option value="">Pilih detail belanja…</option>'+RKA.filter(r=>!r.hapus).map(r=>`<option value="${r.rid}">${esc(uKode(r)+' – '+r.uraian)}</option>`).join('')}
+function uCari(){const w=$('#u_pilih').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const L=RKA.filter(r=>!r.hapus&&w.every(x=>(uKode(r)+' '+r.uraian+' '+r.subNama+' '+r.akunNama+' '+r.roNama).toLowerCase().includes(x)));
+  $('#u_hasil').innerHTML=!w.length?'':L.length?L.slice(0,30).map(r=>`<button type="button" data-r="${r.rid}" style="display:block;width:100%;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-top:6px;cursor:pointer"><b>${esc(r.subNama)}</b> — ${esc(r.akunNama)}<br><small>${esc(uKode(r))}</small><br>${esc(r.uraian)} Rp ${rp(r.jumlah)}</button>`).join('')+(L.length>30?'<small>Masih ada hasil lain. Ketik lebih lengkap.</small>':''):'<small>Tidak ditemukan di RKA.</small>'}
 function uTotal(){const k=TUP.reduce((a,o)=>a+o.butuh,0),up=+$('#u_up').value||0;
   $('#u_total').innerHTML=`Kebutuhan dana <b>Rp ${rp(k)}</b>, TUP yang diminta <b>Rp ${rp(Math.max(0,k-up))}</b>`}
 function uGambar(){$('#u_tbl').innerHTML=TUP.length?'<tr><th>Kode</th><th>Uraian</th><th>Pagu DIPA</th><th>Realisasi</th><th>Sisa</th><th>Kebutuhan dana</th><th></th></tr>'+TUP.map((o,i)=>`<tr data-i="${i}"><td>${esc(o.kode)}</td><td><textarea data-f="uraian" rows="2" style="min-width:200px">${esc(o.uraian)}</textarea></td><td>${rp(o.pagu)}</td><td><input data-f="real" type="number" value="${o.real}" style="width:120px"></td><td class="u_sisa">${rp(o.pagu-o.real)}</td><td><input data-f="butuh" type="number" value="${o.butuh||''}" style="width:120px"></td><td><button type="button" class="btn" data-x="${i}">Hapus</button></td></tr>`).join(''):'';uTotal()}
-$('#u_pilih').onchange=e=>{if(e.target.value==='')return;const r=RKA[+e.target.value],pagu=efek(r.rid);
-  TUP.push({kode:uKode(r),uraian:r.subNama+' Untuk '+r.akunNama,pagu,real:pagu-sisaOf(r.rid),butuh:0});e.target.value='';uGambar()};
+$('#u_pilih').oninput=uCari;
+$('#u_hasil').onclick=e=>{const btn=e.target.closest('button');if(!btn)return;const r=RKA[+btn.dataset.r],pagu=efek(r.rid);
+  TUP.push({kode:uKode(r),uraian:r.subNama+' Untuk '+r.akunNama,pagu,real:pagu-sisaOf(r.rid),butuh:0});$('#u_pilih').value='';uCari();uGambar()};
 $('#u_tbl').oninput=e=>{const f=e.target.dataset.f;if(!f)return;const tr=e.target.closest('tr'),o=TUP[+tr.dataset.i];
   o[f]=f=='uraian'?e.target.value:+e.target.value||0;tr.querySelector('.u_sisa').textContent=rp(o.pagu-o.real);uTotal()};
 $('#u_tbl').onclick=e=>{const i=e.target.dataset.x;if(i!=null){TUP.splice(+i,1);uGambar()}};
 $('#u_up').oninput=uTotal;
-try{const k=JSON.parse(localStorage.espj_kpa||'{}');$('#u_kpa').value=k.n||'';$('#u_nip').value=k.nip||''}catch(e){}
-$('nav button[data-t=tup]').addEventListener('click',()=>{uIsi();uGambar()});
+/* data KPA tersimpan di pengaturan bersama (Drive), diisi sekali oleh admin */
+function uKpa(){$('#u_kpa').value=ST.kpa||'';$('#u_nip').value=ST.kpan||''}
+$('#u_simpan').onclick=async()=>{if(cfg.api&&!adminKey)return toast('Hanya admin yang bisa menyimpan data KPA. Buka dulu Akses admin di tab Pengaturan');
+  const n=$('#u_kpa').value.trim(),nip=$('#u_nip').value.trim();if(!n||!nip)return toast('Isi nama dan NIP KPA');
+  const baru={...ST,kpa:n,kpan:nip};
+  try{await api('set',{set:baru});ST=baru;cache();toast('Data KPA tersimpan')}catch(e){toast('Gagal menyimpan: '+e.message)}};
+$('nav button[data-t=tup]').addEventListener('click',()=>{uKpa();uCari();uGambar()});
 function uBuat(){const t=$('#u_tgl').value,d=t?new Date(t+'T00:00'):new Date(),bln=BLN[d.getMonth()];
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(bln,{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.7,right:.5,top:.75,bottom:.75,header:.3,footer:.3}}});
   ws.columns=[29.4,25.3,14.3,13.6,14.6,14.9].map(width=>({width}));
@@ -956,7 +966,6 @@ function uBuat(){const t=$('#u_tgl').value,d=t?new Date(t+'T00:00'):new Date(),b
   return{wb,nama:`Permohonan_TUP_${bln}_${d.getFullYear()}.xlsx`}}
 $('#u_unduh').onclick=async()=>{if(!TUP.length)return toast('Tambahkan belanja dari RKA lebih dulu');
   if(!window.ExcelJS)return toast('Pustaka Excel belum termuat. Muat ulang halaman');
-  localStorage.espj_kpa=JSON.stringify({n:$('#u_kpa').value,nip:$('#u_nip').value});
   try{const{wb,nama}=uBuat(),a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]));a.download=nama;document.body.appendChild(a);a.click();
     setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('File Excel diunduh: '+nama)}catch(e){toast('Gagal membuat Excel: '+e.message)}};
