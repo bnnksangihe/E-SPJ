@@ -159,6 +159,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
   <div class="card"><h2>Satuan kerja dan pejabat</h2>
     <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="a_offline" style="width:auto;margin:2px 0 0"><span>Izinkan mode lokal saat internet mati. SPJ dikirim otomatis ke Google Drive saat tersambung lagi. Klik "Simpan untuk semua pengguna" di bawah.</span></label>
     <div class="two"><div><label for="a_satker">Kode satker</label><input id="a_satker"></div><div><label for="a_tahun">Tahun anggaran</label><input id="a_tahun" type="number" readonly title="Ganti tahun lewat pilihan di bagian atas halaman"></div></div>
+    <label for="a_aktif">Tahun aktif semua pengguna</label><div class="row"><select id="a_aktif" style="width:auto"></select><button type="button" class="btn" id="aktifkan">Terapkan ke semua</button></div>
     <label for="a_nama">Nama satker</label><input id="a_nama">
     <div class="two"><div><label for="a_ppk">PPK / a.n. KPA</label><input id="a_ppk"></div><div><label for="a_ppkn">NIP PPK</label><input id="a_ppkn"></div>
     <div><label for="a_bend">Bendahara Pengeluaran</label><input id="a_bend"></div><div><label for="a_bendn">NIP Bendahara</label><input id="a_bendn"></div>
@@ -204,7 +205,8 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const rp=n=>Number(n||0).toLocaleString('id-ID');
 const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 /* tahun anggaran yang sedang dibuka; data 2026 memakai nama penyimpanan lama */
-const TA=+localStorage.espj_ta||2026,K=n=>'espj_'+n+(TA==2026?'':'_'+TA);
+/* espj_ta = tahun aktif semua pengguna; espj_lihat = tahun yang dilihat admin di tab ini saja */
+const AKTIF=+localStorage.espj_ta||2026,TA=+sessionStorage.espj_lihat||AKTIF,K=n=>'espj_'+n+(TA==2026?'':'_'+TA);
 const DEF={satker:'418323',tahun:TA,nama:'BADAN NARKOTIKA NASIONAL KABUPATEN KEPULAUAN SANGIHE',ppk:'',ppkn:'',bend:'',bendn:'',pj:'',pjn:''};
 let cfg=JSON.parse(localStorage.espj_cfg||'{}'),ST={...DEF},LIST=[],sel={},cur=null,editId=null;
 RKA.forEach((r,i)=>r.rid=i);
@@ -261,11 +263,20 @@ function boleh(){if(cfg.api&&((tersambung&&navigator.onLine)||ST.offline))return
   toast(!cfg.api?'Isi koneksi Google Drive di Pengaturan lebih dulu':'Tidak ada koneksi, dan admin belum mengizinkan mode lokal');return false}
 async function sinkron(){if(!cfg.api||pend||(tersambung&&!Object.keys(antre()).length))return;bg(kirimAntrean);await Q;if(tersambung||!Object.keys(antre()).length)load()}
 addEventListener('online',()=>{tersambung=false;sinkron()});addEventListener('offline',()=>{tersambung=false;status()});setInterval(sinkron,30000);
+/* semua perangkat mengikuti tahun aktif yang dipilih admin */
+let sudahMuat=false,tundaTA=0;
+function ikutTahun(y){
+  if(sessionStorage.espj_lihat){if(y)localStorage.espj_ta=y;sudahMuat=true;return false}
+  if(!cfg.api||!y||y==TA){if(cfg.api&&y)localStorage.espj_ta=y;sudahMuat=true;return false}
+  if(Object.keys(antre()).length){sudahMuat=true;bg(kirimAntrean);return false} /* kirim dulu SPJ tahun lama */
+  if(sudahMuat){if(tundaTA==y)return false;
+    if(!confirm('Admin mengganti tahun aktif ke TA '+y+'. Muat ulang sekarang? Isian yang belum disimpan akan hilang. Pilih Batal untuk menyimpannya dulu.')){tundaTA=y;return false}}
+  localStorage.espj_ta=y;location.reload();return true}
 async function load(){
   if(pend)return;
-  try{const j=await api('list',{rkaAt});if(pend)return;if(j.rka&&j.rka.at!=rkaAt)pakaiRKA(j.rka);tersambung=!!cfg.api;LIST=gabungAntre(j.spj||[]).sort((a,b)=>b.ts-a.ts);if(j.set)ST={...DEF,...j.set,tahun:TA};
+  try{const j=await api('list',{rkaAt});if(pend||ikutTahun(j.taAktif))return;if(j.rka&&j.rka.at!=rkaAt)pakaiRKA(j.rka);tersambung=!!cfg.api;LIST=gabungAntre(j.spj||[]).sort((a,b)=>b.ts-a.ts);if(j.set)ST={...DEF,...j.set,tahun:TA};
     cache()}
-  catch(e){tersambung=false;toast(e.message);if(e.message=='Kunci akses salah')gate(true,'Kunci akses salah atau sudah diganti. Masuk lagi dengan kunci yang baru.')}
+  catch(e){sudahMuat=true;tersambung=false;toast(e.message);if(e.message=='Kunci akses salah')gate(true,'Kunci akses salah atau sudah diganti. Masuk lagi dengan kunci yang baru.')}
   status();fillSet();drawList();$('#pl').innerHTML=[...new Set(LIST.map(x=>x.penerima))].map(v=>`<option value="${esc(v)}">`).join('')}
 /* ---------- pilihan bertingkat dari RKA ---------- */
 function drawCas(){
@@ -853,9 +864,19 @@ $('#adm').onkeydown=e=>{if(e.key=='Enter')$('#adm-buka').click()};
 $('#adm-kunci').onclick=()=>{adminKey='';kunciAtur()};
 /* ---------- layar masuk: aplikasi baru terbuka setelah tersambung ke Google Drive ---------- */
 for(let y=2026;y<=Math.max(2027,new Date().getFullYear()+1,TA);y++)$('#hdta').add(new Option(y,y,false,y==TA));
-$('#hdta').onchange=async e=>{const y=e.target.value;
-  if(!confirm('Buka TA '+y+'? Isian yang belum disimpan akan hilang.')){e.target.value=TA;return}
-  await Q;localStorage.espj_ta=y;location.reload()};
+if(sessionStorage.espj_lihat)$('#hdta').insertAdjacentHTML('afterend',' (hanya di perangkat ini)');
+const pindahTA=async(aktif,lihat)=>{await Q;localStorage.espj_ta=aktif;
+  lihat&&lihat!=aktif?sessionStorage.espj_lihat=lihat:sessionStorage.removeItem('espj_lihat');location.reload()};
+$('#hdta').onchange=e=>{const y=+e.target.value;
+  if(cfg.api&&y!=AKTIF&&!adminKey){e.target.value=TA;return toast('Hanya admin yang bisa mengganti tahun. Buka dulu Akses admin di tab Pengaturan')}
+  if(!confirm('Buka TA '+y+' di perangkat ini? Isian yang belum disimpan akan hilang.')){e.target.value=TA;return}
+  cfg.api?pindahTA(AKTIF,y):pindahTA(y)};
+for(const o of $('#hdta').options)$('#a_aktif').add(new Option(o.value,o.value,false,+o.value==AKTIF));
+$('#aktifkan').onclick=async()=>{const y=+$('#a_aktif').value;
+  if(!cfg.api||!adminKey)return toast('Hanya admin yang bisa menetapkan tahun aktif. Buka dulu Akses admin di tab Pengaturan');
+  if(!confirm('Jadikan TA '+y+' tahun aktif untuk SEMUA pengguna? Isian yang belum disimpan akan hilang.'))return;
+  try{await api('taset',{baru:y})}catch(err){return toast(err.message=='Aksi tidak dikenal'?'Code.gs di Google belum diperbarui':'Gagal mengganti tahun: '+err.message)}
+  pindahTA(y)};
 function gate(on,msg){$('#gate').style.display=on?'flex':'none';['header','main','footer'].forEach(s=>{const e=$(s);if(e)e.inert=on});
   const g=$('#gerr');g.style.display=msg?'block':'none';g.textContent=msg||'';if(on)setTimeout(()=>($('#g_api').value?$('#g_key'):$('#g_api')).focus(),60)}
 const gPesan=m=>m=='Aksi tidak dikenal'?'Code.gs di Google belum diperbarui. Minta admin memasang versi terbaru lalu Deploy ulang.'
@@ -873,7 +894,7 @@ $('#gform').onsubmit=async e=>{e.preventDefault();
   finally{b.disabled=false;b.textContent='Masuk'}};
 $('#keluar').onclick=()=>{const n=Object.keys(antre()).length;
   if(!confirm((n?n+' SPJ belum terkirim ke Drive dan akan hilang bila Anda keluar. ':'')+'Keluar dan hapus koneksi serta data di perangkat ini? Data di Google Drive tidak terhapus.'))return;
-  Object.keys(localStorage).filter(k=>k.startsWith('espj_')).forEach(k=>localStorage.removeItem(k));location.reload()};
+  Object.keys(localStorage).filter(k=>k.startsWith('espj_')).forEach(k=>localStorage.removeItem(k));sessionStorage.removeItem('espj_lihat');location.reload()};
 /* tautan masuk: alamat Apps Script ikut di bagian # pada alamat halaman (tidak dikirim ke server mana pun) */
 (function(){const m=location.hash.match(/^#(?:s=([\w-]+)|u=(.+))$/);if(!m)return;
   if(!cfg.api){try{$('#g_api').value=m[1]?'https://script.google.com/macros/s/'+m[1]+'/exec':decodeURIComponent(m[2]);$('#g_pre').style.display='block'}catch(e){}}
