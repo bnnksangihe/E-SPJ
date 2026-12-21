@@ -83,7 +83,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
   <div class="info">Alamat dan kunci akses diberikan oleh admin. Semuanya disimpan di browser ini saja. Tanpa masuk, tidak ada data yang ditampilkan.</div>
 </form></div>
 <header>
-  <div class="brand"><span class="logo" role="img" aria-label="Logo BNN"></span><h1>e-SPJ BNNK Kepulauan Sangihe<small>SPBY dan Kuitansi dari RKA TA 2026</small></h1></div>
+  <div class="brand"><span class="logo" role="img" aria-label="Logo BNN"></span><h1>e-SPJ BNNK Kepulauan Sangihe<small>SPBY dan Kuitansi dari RKA TA <select id="hdta" aria-label="Tahun anggaran" style="width:auto;display:inline-block;margin:0 0 0 2px;padding:1px 6px;font:inherit;font-weight:800;color:#0B2447;background:#FFD900;border:0;border-radius:6px"></select></small></h1></div>
   <span class="pill"><i id="dot"></i><span id="stat">Mode lokal</span></span>
   <nav><button data-t="buat" class="on">Buat SPJ</button><button data-t="honor">Honor (Nominatif)</button><button data-t="riwayat">Riwayat</button><button data-t="atur">Pengaturan</button></nav>
   <button type="button" class="keluar" id="keluar" title="Keluar dan hapus koneksi serta data di perangkat ini">Keluar</button>
@@ -158,7 +158,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
 <section id="t-atur" class="tab"><div class="grid">
   <div class="card"><h2>Satuan kerja dan pejabat</h2>
     <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="a_offline" style="width:auto;margin:2px 0 0"><span>Izinkan mode lokal saat internet mati. SPJ dikirim otomatis ke Google Drive saat tersambung lagi. Klik "Simpan untuk semua pengguna" di bawah.</span></label>
-    <div class="two"><div><label for="a_satker">Kode satker</label><input id="a_satker"></div><div><label for="a_tahun">Tahun anggaran</label><input id="a_tahun" type="number"></div></div>
+    <div class="two"><div><label for="a_satker">Kode satker</label><input id="a_satker"></div><div><label for="a_tahun">Tahun anggaran</label><input id="a_tahun" type="number" readonly title="Ganti tahun lewat pilihan di bagian atas halaman"></div></div>
     <label for="a_nama">Nama satker</label><input id="a_nama">
     <div class="two"><div><label for="a_ppk">PPK / a.n. KPA</label><input id="a_ppk"></div><div><label for="a_ppkn">NIP PPK</label><input id="a_ppkn"></div>
     <div><label for="a_bend">Bendahara Pengeluaran</label><input id="a_bend"></div><div><label for="a_bendn">NIP Bendahara</label><input id="a_bendn"></div>
@@ -203,7 +203,9 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const rp=n=>Number(n||0).toLocaleString('id-ID');
 const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-const DEF={satker:'418323',tahun:2026,nama:'BADAN NARKOTIKA NASIONAL KABUPATEN KEPULAUAN SANGIHE',ppk:'',ppkn:'',bend:'',bendn:'',pj:'',pjn:''};
+/* tahun anggaran yang sedang dibuka; data 2026 memakai nama penyimpanan lama */
+const TA=+localStorage.espj_ta||2026,K=n=>'espj_'+n+(TA==2026?'':'_'+TA);
+const DEF={satker:'418323',tahun:TA,nama:'BADAN NARKOTIKA NASIONAL KABUPATEN KEPULAUAN SANGIHE',ppk:'',ppkn:'',bend:'',bendn:'',pj:'',pjn:''};
 let cfg=JSON.parse(localStorage.espj_cfg||'{}'),ST={...DEF},LIST=[],sel={},cur=null,editId=null;
 RKA.forEach((r,i)=>r.rid=i);
 const LV=[['keg','Kegiatan',r=>r.keg,r=>r.keg+' – '+r.kegNama],
@@ -230,23 +232,23 @@ const f=n=>{n=Math.floor(n);if(n<12)return s[n];if(n<20)return f(n-10)+' belas';
 return (n?f(n):'nol').replace(/\s+/g,' ').trim().replace(/\b\w/g,c=>c.toUpperCase())+' Rupiah'}
 /* ---------- penyimpanan: Apps Script (Drive) atau lokal ---------- */
 async function api(a,d={}){
-  if(!cfg.api){const db=JSON.parse(localStorage.espj_db||'{"spj":[],"set":null}');
+  if(!cfg.api){const db=JSON.parse(localStorage[K('db')]||'{"spj":[],"set":null}');
     if(a=='save'){const i=db.spj.findIndex(x=>x.id==d.item.id);i<0?db.spj.push(d.item):db.spj[i]=d.item}
     if(a=='rkaset')db.rka=d.rka;
     if(a=='del')db.spj=db.spj.filter(x=>!d.ids.includes(x.id));if(a=='set')db.set=d.set;
-    localStorage.espj_db=JSON.stringify(db);return db}
-  const r=await fetch(cfg.api,{method:'POST',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:cfg.key,action:a,...(adminKey&&{admin:adminKey}),...d})});
+    localStorage[K('db')]=JSON.stringify(db);return db}
+  const r=await fetch(cfg.api,{method:'POST',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:cfg.key,action:TA==2026?a:a+'@'+TA,...(adminKey&&{admin:adminKey}),...d})});
   const j=await r.json();if(j.error)throw new Error(j.error);return j}
 let pend=0,Q=Promise.resolve(),rkaAt=0,adminKey='';
 /* simpan/hapus dijalankan di latar belakang (berurutan); tampilan diperbarui langsung tanpa menunggu Drive */
 function bg(fn){pend++;Q=Q.then(fn).catch(e=>{toast('Gagal sinkron ke Drive: '+e.message);pend--;return load().then(()=>{pend++})}).then(()=>{pend--})}
 const jejak=x=>JSON.stringify([x.rid,x.nilai,(x.rows||[]).map(o=>[o.rid,o.vol,o.tarif])]);
 const upsert=it=>{const i=LIST.findIndex(x=>x.id==it.id);if(i>=0&&LIST[i].sp2d&&jejak(LIST[i])==jejak(it)){it.sp2d=true;it.sp2dAt=LIST[i].sp2dAt}i<0?LIST.push(it):LIST[i]=it;LIST.sort((a,b)=>b.ts-a.ts);cache()};
-const cache=()=>{try{localStorage.espj_cache=JSON.stringify({spj:LIST,set:ST})}catch(e){}};
+const cache=()=>{try{localStorage[K('cache')]=JSON.stringify({spj:LIST,set:ST})}catch(e){}};
 /* antrean kirim: SPJ disimpan di komputer ini sampai Google Drive menerimanya */
 let tersambung=false;
-const antre=()=>{try{return JSON.parse(localStorage.espj_antre||'{}')}catch(e){return{}}};
-const simpanAntre=a=>localStorage.espj_antre=JSON.stringify(a);
+const antre=()=>{try{return JSON.parse(localStorage[K('antre')]||'{}')}catch(e){return{}}};
+const simpanAntre=a=>localStorage[K('antre')]=JSON.stringify(a);
 const gabungAntre=L=>{const a=antre();return L.filter(x=>!a[x.id]).concat(Object.values(a))};
 function status(){const n=Object.keys(antre()).length;$('#dot').className=cfg.api&&tersambung?'ok':'';
   $('#stat').textContent=(!cfg.api?'Belum tersambung':tersambung?'Tersambung ke Google Drive':ST.offline?'Mode lokal (tanpa internet)':'Tidak ada koneksi')+(n?` · ${n} SPJ menunggu dikirim`:'')}
@@ -261,7 +263,7 @@ async function sinkron(){if(!cfg.api||pend||(tersambung&&!Object.keys(antre()).l
 addEventListener('online',()=>{tersambung=false;sinkron()});addEventListener('offline',()=>{tersambung=false;status()});setInterval(sinkron,30000);
 async function load(){
   if(pend)return;
-  try{const j=await api('list',{rkaAt});if(pend)return;if(j.rka&&j.rka.at!=rkaAt)pakaiRKA(j.rka);tersambung=!!cfg.api;LIST=gabungAntre(j.spj||[]).sort((a,b)=>b.ts-a.ts);if(j.set)ST={...DEF,...j.set};
+  try{const j=await api('list',{rkaAt});if(pend)return;if(j.rka&&j.rka.at!=rkaAt)pakaiRKA(j.rka);tersambung=!!cfg.api;LIST=gabungAntre(j.spj||[]).sort((a,b)=>b.ts-a.ts);if(j.set)ST={...DEF,...j.set,tahun:TA};
     cache()}
   catch(e){tersambung=false;toast(e.message);if(e.message=='Kunci akses salah')gate(true,'Kunci akses salah atau sudah diganti. Masuk lagi dengan kunci yang baru.')}
   status();fillSet();drawList();$('#pl').innerHTML=[...new Set(LIST.map(x=>x.penerima))].map(v=>`<option value="${esc(v)}">`).join('')}
@@ -692,7 +694,7 @@ $('#savecfg').onclick=()=>{cfg={api:$('#c_api').value.trim(),key:$('#c_key').val
 function tab(t){$$('.tab').forEach(s=>s.classList.toggle('on',s.id=='t-'+t));$$('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t))}
 $$('nav button').forEach(b=>b.onclick=()=>{tab(b.dataset.t);if(b.dataset.t=='riwayat')load();if(b.dataset.t=='honor')hList()});
 setInterval(()=>{if(cfg.api&&!document.hidden&&$('#t-riwayat').classList.contains('on'))load()},45000);
-try{const c=JSON.parse(localStorage.espj_cache||'null');if(c&&cfg.api){LIST=c.spj||[];if(c.set)ST={...DEF,...c.set};fillSet();drawList()}}catch(e){}
+try{const c=JSON.parse(localStorage[K('cache')]||'null');if(c&&cfg.api){LIST=c.spj||[];if(c.set)ST={...DEF,...c.set};fillSet();drawList()}}catch(e){}
 /* ---------- sisa pagu dari laporan SPAN (Realisasi SP2D) ---------- */
 /* baris: teks per baris laporan, berurutan. Hasil: detil beserta pagu revisi dan sisa anggaran */
 function spanParse(baris){
@@ -832,12 +834,12 @@ $('#rkafile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const bo
     if(!G.ubah.length&&!G.tambah.length&&!G.hapus.length){box.innerHTML+='<br><br>Tidak ada perubahan.';return}
     rkaBaru={baseAt:rkaAt,rka:{at:Date.now(),data:G.data.map(({rid,...r})=>r)}};$('#rkasimpan').style.display=''}
   catch(err){box.textContent='Gagal membaca RKA: '+err.message}finally{e.target.value=''}};
-$('#rkasimpan').onclick=async()=>{const b=$('#rkasimpan');if(!rkaBaru||!confirm('Terapkan RKA baru'+(cfg.api?' untuk semua pengguna':' di komputer ini')+'? Isian yang belum disimpan akan hilang.'))return;b.disabled=true;
+$('#rkasimpan').onclick=async()=>{const b=$('#rkasimpan');if(!rkaBaru||!confirm('Terapkan RKA baru untuk TA '+TA+(cfg.api?' untuk semua pengguna':' di komputer ini')+'? Isian yang belum disimpan akan hilang.'))return;b.disabled=true;
   try{await api('rkaset',rkaBaru);pakaiRKA(rkaBaru.rka);rkaBaru=null;b.style.display='none';$('#rkainfo').style.display='none';toast('RKA baru tersimpan. Unggah laporan SPAN terbaru')}
   catch(e){toast(e.message=='Aksi tidak dikenal'?'Code.gs di Google belum diperbarui':'Gagal menyimpan RKA: '+e.message)}finally{b.disabled=false}};
-function pakaiRKA(v){rkaAt=v.at;RKA.splice(0,RKA.length,...v.data.map((r,i)=>({...r,rid:i})));try{localStorage.espj_rka=JSON.stringify(v)}catch(e){}
+function pakaiRKA(v){rkaAt=v.at;RKA.splice(0,RKA.length,...v.data.map((r,i)=>({...r,rid:i})));try{localStorage[K('rka')]=JSON.stringify(v)}catch(e){}
   sel={};cur=null;editId=null;$('#reset').click();hReset();drawCas();hList();drawList();spanInfo()}
-try{const v=JSON.parse(localStorage.espj_rka||'null');if(v&&cfg.api)pakaiRKA(v)}catch(e){}
+try{const v=JSON.parse(localStorage[K('rka')]||'null');if(v&&cfg.api)pakaiRKA(v)}catch(e){}
 /* Pengaturan hanya untuk admin; kartu koneksi tetap terbuka untuk operator. Kata sandi diperiksa oleh Apps Script */
 function kunciAtur(){const kunci=!!cfg.api&&!adminKey,grid=$('#t-atur .grid');
   [...grid.children].forEach(c=>{if(c.id!='kunci'&&!c.querySelector('#savecfg'))c.style.display=kunci?'none':''});
@@ -850,6 +852,10 @@ $('#adm-buka').onclick=async()=>{const v=$('#adm').value;if(!v)return toast('Isi
 $('#adm').onkeydown=e=>{if(e.key=='Enter')$('#adm-buka').click()};
 $('#adm-kunci').onclick=()=>{adminKey='';kunciAtur()};
 /* ---------- layar masuk: aplikasi baru terbuka setelah tersambung ke Google Drive ---------- */
+for(let y=2026;y<=Math.max(2027,new Date().getFullYear()+1,TA);y++)$('#hdta').add(new Option(y,y,false,y==TA));
+$('#hdta').onchange=async e=>{const y=e.target.value;
+  if(!confirm('Buka TA '+y+'? Isian yang belum disimpan akan hilang.')){e.target.value=TA;return}
+  await Q;localStorage.espj_ta=y;location.reload()};
 function gate(on,msg){$('#gate').style.display=on?'flex':'none';['header','main','footer'].forEach(s=>{const e=$(s);if(e)e.inert=on});
   const g=$('#gerr');g.style.display=msg?'block':'none';g.textContent=msg||'';if(on)setTimeout(()=>($('#g_api').value?$('#g_key'):$('#g_api')).focus(),60)}
 const gPesan=m=>m=='Aksi tidak dikenal'?'Code.gs di Google belum diperbarui. Minta admin memasang versi terbaru lalu Deploy ulang.'
@@ -867,7 +873,7 @@ $('#gform').onsubmit=async e=>{e.preventDefault();
   finally{b.disabled=false;b.textContent='Masuk'}};
 $('#keluar').onclick=()=>{const n=Object.keys(antre()).length;
   if(!confirm((n?n+' SPJ belum terkirim ke Drive dan akan hilang bila Anda keluar. ':'')+'Keluar dan hapus koneksi serta data di perangkat ini? Data di Google Drive tidak terhapus.'))return;
-  ['espj_cfg','espj_cache','espj_rka','espj_antre','espj_db','espj_pj'].forEach(k=>localStorage.removeItem(k));location.reload()};
+  Object.keys(localStorage).filter(k=>k.startsWith('espj_')).forEach(k=>localStorage.removeItem(k));location.reload()};
 /* tautan masuk: alamat Apps Script ikut di bagian # pada alamat halaman (tidak dikirim ke server mana pun) */
 (function(){const m=location.hash.match(/^#(?:s=([\w-]+)|u=(.+))$/);if(!m)return;
   if(!cfg.api){try{$('#g_api').value=m[1]?'https://script.google.com/macros/s/'+m[1]+'/exec':decodeURIComponent(m[2]);$('#g_pre').style.display='block'}catch(e){}}
