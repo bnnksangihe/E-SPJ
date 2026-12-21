@@ -59,6 +59,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
 @page xpP{size:A4 portrait;margin:0}@page xpL{size:A4 landscape;margin:0}.xpP{page:xpP}.xpL{page:xpL}
 .xp{position:relative;box-sizing:border-box;background:#fff;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}.xp+.xp{break-before:page;page-break-before:always}
 @media print{@page{margin:0}html,body{margin:0;padding:0;background:#fff;display:block}body::after{display:none}body>*:not(#pa){display:none!important}#pa{display:block}}
+.keluar{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);color:#fff;font:inherit;font-weight:700;padding:8px 16px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:.15s}.keluar:hover{background:var(--bad);border-color:var(--bad)}
 #gate{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto;background:linear-gradient(160deg,#EDF2F8,#D3E4F6)}
 #gform{width:100%;max-width:420px;margin:auto}#gform .logo{filter:none}
 .gr{display:flex;align-items:center;gap:8px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:600;color:var(--ink);cursor:pointer;background:#fff}
@@ -84,6 +85,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
   <div class="brand"><span class="logo" role="img" aria-label="Logo BNN"></span><h1>e-SPJ BNNK Kepulauan Sangihe<small>SPBY dan Kuitansi dari RKA TA 2026</small></h1></div>
   <span class="pill"><i id="dot"></i><span id="stat">Mode lokal</span></span>
   <nav><button data-t="buat" class="on">Buat SPJ</button><button data-t="honor">Honor (Nominatif)</button><button data-t="riwayat">Riwayat</button><button data-t="atur">Pengaturan</button></nav>
+  <button type="button" class="keluar" id="keluar" title="Keluar dan hapus koneksi serta data di perangkat ini">Keluar</button>
 </header>
 <main>
 <section id="t-buat" class="tab on">
@@ -185,7 +187,7 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
     <label for="c_api">URL Apps Script (…/exec)</label><input id="c_api" placeholder="https://script.google.com/macros/s/…/exec">
     <label for="c_key">Kunci akses</label><input id="c_key" type="password" autocomplete="off">
     <label for="c_op">Nama Anda (tercatat di tiap SPJ)</label><input id="c_op">
-    <div class="row"><button class="btn" id="savecfg">Simpan koneksi</button><button type="button" class="btn bad" id="keluar">Keluar dari perangkat ini</button></div>
+    <div class="row"><button class="btn" id="savecfg">Simpan koneksi</button></div>
     <div class="info">URL dan kunci disimpan di browser ini saja. Kosongkan URL untuk memakai penyimpanan lokal sebagai uji coba.</div></div>
 </div>
 </div></section>
