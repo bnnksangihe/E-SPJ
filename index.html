@@ -161,8 +161,8 @@ footer .logo{width:26px;height:26px;filter:none}footer .by{font-weight:600;color
   <div class="two"><div><label for="u_kpa">Nama Kuasa Pengguna Anggaran</label><input id="u_kpa"></div><div><label for="u_nip">NIP KPA</label><input id="u_nip"></div></div>
   <div class="row"><button type="button" class="btn" id="u_simpan">Simpan data KPA</button></div>
   <p id="u_total"></p>
-  <div class="row"><button type="button" class="btn" id="u_unduh">Unduh Excel TUP</button><button type="button" class="btn" id="u_cetak">Cetak langsung</button></div>
-</div></section>
+  <div class="row"><button type="button" class="btn" id="u_unduh">Unduh Excel TUP</button><button type="button" class="btn" id="u_cetak">Cetak langsung</button><button type="button" class="btn" id="u_save">Simpan usulan</button><button type="button" class="btn" id="u_baru">Usulan baru</button></div>
+</div><div class="card"><h2>Riwayat usulan TUP</h2><div id="u_riw" style="overflow-x:auto"></div></div></section>
 <section id="t-riwayat" class="tab"><div class="card">
   <div class="row" style="margin:0 0 12px"><input id="fq" placeholder="Cari penerima, uraian, atau kode" style="max-width:340px">
   <button class="btn" id="pr">Unduh Excel (terpilih)</button><button class="btn sec" id="pr2">Cetak langsung</button><button class="btn sec" id="rf">Muat ulang</button><button class="btn sec" id="tsp">Tandai sudah SP2D</button><button class="btn sec" id="bsp">Batal tanda SP2D</button><button class="btn bad" id="dl">Hapus terpilih</button></div>
@@ -253,7 +253,7 @@ async function api(a,d={}){
     localStorage[K('db')]=JSON.stringify(db);return db}
   const r=await fetch(cfg.api,{method:'POST',signal:AbortSignal.timeout(30000),headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:cfg.key,action:TA==2026?a:a+'@'+TA,...(adminKey&&{admin:adminKey}),...d})});
   const j=await r.json();if(j.error)throw new Error(j.error);return j}
-let pend=0,Q=Promise.resolve(),rkaAt=0,adminKey='';
+let TUPH=[],pend=0,Q=Promise.resolve(),rkaAt=0,adminKey='';
 /* simpan/hapus dijalankan di latar belakang (berurutan); tampilan diperbarui langsung tanpa menunggu Drive */
 function bg(fn){pend++;Q=Q.then(fn).catch(e=>{toast('Gagal sinkron ke Drive: '+e.message);pend--;return load().then(()=>{pend++})}).then(()=>{pend--})}
 const jejak=x=>JSON.stringify([x.rid,x.nilai,(x.rows||[]).map(o=>[o.rid,o.vol,o.tarif])]);
@@ -286,10 +286,10 @@ function ikutTahun(y){
   localStorage.espj_ta=y;location.reload();return true}
 async function load(){
   if(pend)return;
-  try{const j=await api('list',{rkaAt});if(pend||ikutTahun(j.taAktif))return;if(j.rka&&j.rka.at!=rkaAt)pakaiRKA(j.rka);tersambung=!!cfg.api;LIST=gabungAntre(j.spj||[]).sort((a,b)=>b.ts-a.ts);if(j.set)ST={...DEF,...j.set,tahun:TA};
+  try{const j=await api('list',{rkaAt});if(pend||ikutTahun(j.taAktif))return;if(j.rka&&j.rka.at!=rkaAt)pakaiRKA(j.rka);tersambung=!!cfg.api;TUPH=(j.spj||[]).filter(x=>x.tipe=='tup');LIST=gabungAntre((j.spj||[]).filter(x=>x.tipe!='tup')).sort((a,b)=>b.ts-a.ts);if(j.set)ST={...DEF,...j.set,tahun:TA};
     cache()}
   catch(e){sudahMuat=true;tersambung=false;toast(e.message);if(e.message=='Kunci akses salah')gate(true,'Kunci akses salah atau sudah diganti. Masuk lagi dengan kunci yang baru.')}
-  status();fillSet();drawList();$('#pl').innerHTML=[...new Set(LIST.map(x=>x.penerima))].map(v=>`<option value="${esc(v)}">`).join('')}
+  status();fillSet();drawList();window.uRiwayat&&uRiwayat();$('#pl').innerHTML=[...new Set(LIST.map(x=>x.penerima))].map(v=>`<option value="${esc(v)}">`).join('')}
 /* ---------- pilihan bertingkat dari RKA ---------- */
 function drawCas(){
   if(!$('#cas').children.length)$('#cas').innerHTML=LV.map(l=>`<label for="s_${l[0]}">${l[1]}</label><select id="s_${l[0]}"></select>`).join('');
@@ -941,7 +941,21 @@ $('#u_simpan').onclick=async()=>{if(cfg.api&&!adminKey)return toast('Hanya admin
   const n=$('#u_kpa').value.trim(),nip=$('#u_nip').value.trim();if(!n||!nip)return toast('Isi nama dan NIP KPA');
   const baru={...ST,kpa:n,kpan:nip};
   try{await api('set',{set:baru});ST=baru;cache();toast('Data KPA tersimpan')}catch(e){toast('Gagal menyimpan: '+e.message)}};
-$('nav button[data-t=tup]').addEventListener('click',()=>{uKpa();uCari();uGambar()});
+let uId=null;
+function uRiwayat(){const L=[...TUPH].sort((a,b)=>b.ts-a.ts);
+  $('#u_riw').innerHTML=L.length?'<table><tr><th>Tanggal</th><th>Oleh</th><th>Belanja</th><th>TUP diminta</th><th></th></tr>'+L.map(x=>`<tr><td>${new Date(x.tgl||x.ts).toLocaleDateString('id-ID')}</td><td>${esc(x.by||'-')}</td><td>${x.rows.length} detail</td><td>Rp ${rp(x.nilai)}</td><td><button type="button" class="btn" data-buka="${x.id}">Buka</button> <button type="button" class="btn" data-hapus="${x.id}">Hapus</button></td></tr>`).join('')+'</table>':'<small>Belum ada usulan tersimpan.</small>'}
+$('#u_save').onclick=async e=>{if(!TUP.length)return toast('Tambahkan belanja dari RKA lebih dulu');if(!boleh())return;
+  const b=e.target;b.disabled=true;
+  const item={id:uId||'T'+Date.now().toString(36),tipe:'tup',ts:Date.now(),tgl:$('#u_tgl').value,rows:TUP.map(o=>({...o})),nilai:uButuh(),kpa:$('#u_kpa').value,kpan:$('#u_nip').value,by:cfg.op||'',penerima:'Usulan TUP',uraian:'Usulan TUP',mak:''};
+  try{await api('save',{item});uId=item.id;TUPH=TUPH.filter(x=>x.id!=item.id).concat(item);uRiwayat();toast('Usulan TUP tersimpan')}
+  catch(err){toast('Gagal menyimpan: '+err.message)}finally{b.disabled=false}};
+$('#u_baru').onclick=()=>{if(TUP.length&&!confirm('Kosongkan isian untuk usulan baru?'))return;uId=null;TUP=[];$('#u_tgl').value='';uKpa();uGambar()};
+$('#u_riw').onclick=async e=>{const{buka,hapus}=e.target.dataset;
+  if(buka){const x=TUPH.find(i=>i.id==buka);if(TUP.length&&!confirm('Ganti isian sekarang dengan usulan ini?'))return;
+    uId=x.id;TUP=x.rows.map(o=>({...o}));$('#u_tgl').value=x.tgl||'';$('#u_kpa').value=x.kpa||'';$('#u_nip').value=x.kpan||'';uGambar();scrollTo(0,0)}
+  if(hapus){if(cfg.api&&!adminKey)return toast('Hanya admin yang bisa menghapus. Buka dulu Akses admin di tab Pengaturan');if(!confirm('Hapus usulan TUP ini?'))return;
+    try{await api('del',{ids:[hapus]});TUPH=TUPH.filter(x=>x.id!=hapus);if(uId==hapus)uId=null;uRiwayat()}catch(err){toast('Gagal menghapus: '+err.message)}}};
+$('nav button[data-t=tup]').addEventListener('click',()=>{if(!uId)uKpa();uCari();uGambar();uRiwayat();load()});
 function uBuat(){const t=$('#u_tgl').value,d=t?new Date(t+'T00:00'):new Date(),bln=BLN[d.getMonth()];
   const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(bln,{pageSetup:{paperSize:9,orientation:'portrait',fitToPage:true,fitToWidth:1,fitToHeight:0,margins:{left:.7,right:.5,top:.75,bottom:.75,header:.3,footer:.3}}});
   ws.columns=[29.4,25.3,14.3,13.6,14.6,14.9].map(width=>({width}));
